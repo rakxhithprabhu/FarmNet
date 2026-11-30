@@ -1,8 +1,9 @@
-"""Dataset discovery, splitting, and EfficientNet-B0 image preprocessing."""
+"""Dataset discovery, splitting, balancing, and EfficientNet-B0 image preprocessing."""
 
 from __future__ import annotations
 
 import random
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -14,10 +15,11 @@ IMAGE_EXTENSIONS = {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".webp"}
 
 train_augmentation = tf.keras.Sequential(
     [
-        tf.keras.layers.RandomFlip("horizontal"),
-        tf.keras.layers.RandomRotation(0.04),
-        tf.keras.layers.RandomZoom(0.08),
-        tf.keras.layers.RandomContrast(0.1),
+        tf.keras.layers.RandomFlip("horizontal_and_vertical"),
+        tf.keras.layers.RandomRotation(0.08),
+        tf.keras.layers.RandomZoom(0.10),
+        tf.keras.layers.RandomContrast(0.15),
+        tf.keras.layers.RandomBrightness(0.15, value_range=(0.0, 255.0)),
     ],
     name="disease_train_augmentation",
 )
@@ -90,12 +92,63 @@ def split_dataset(
     )
 
 
+def balance_training_split(
+    paths: list[str],
+    labels: list[int],
+    max_per_class: int | None = 250,
+    min_per_class: int | None = 40,
+    seed: int = DISEASE_SEED,
+) -> tuple[list[str], list[int]]:
+    """Cap majority classes and oversample rare classes for balanced CPU training."""
+    rng = random.Random(seed)
+    by_class: dict[int, list[str]] = {}
+    for path, label in zip(paths, labels):
+        by_class.setdefault(label, []).append(path)
+
+    balanced_paths: list[str] = []
+    balanced_labels: list[int] = []
+    for label in sorted(by_class):
+        class_paths = list(by_class[label])
+        rng.shuffle(class_paths)
+        if max_per_class is not None and len(class_paths) > max_per_class:
+            selected = class_paths[:max_per_class]
+        elif min_per_class is not None and 0 < len(class_paths) < min_per_class:
+            repeats, remainder = divmod(min_per_class, len(class_paths))
+            selected = class_paths * repeats + class_paths[:remainder]
+        else:
+            selected = class_paths
+        balanced_paths.extend(selected)
+        balanced_labels.extend([label] * len(selected))
+
+    combined = list(zip(balanced_paths, balanced_labels))
+    rng.shuffle(combined)
+    if not combined:
+        return [], []
+    out_paths, out_labels = zip(*combined)
+    return list(out_paths), list(out_labels)
+
+
+def compute_class_weights(labels: list[int], max_weight: float = 4.0) -> dict[int, float]:
+    """Compute smoothed, capped inverse-frequency class weights."""
+    counts = Counter(labels)
+    if not counts:
+        return {}
+    median_count = float(np.median(list(counts.values())))
+    weights: dict[int, float] = {}
+    for label, count in counts.items():
+        # Square-root damping avoids extreme gradients on very small classes.
+        raw = float(np.sqrt(median_count / max(count, 1)))
+        weights[int(label)] = float(np.clip(raw, 0.5, max_weight))
+    return weights
+
+
 def preprocess_image(image: tf.Tensor, training: bool = False) -> tf.Tensor:
     """Resize RGB data and apply the preprocessing expected by EfficientNet."""
     image = tf.image.resize(image, DISEASE_IMAGE_SIZE)
     image = tf.cast(image, tf.float32)
     if training:
         image = train_augmentation(image, training=True)
+        image = tf.clip_by_value(image, 0.0, 255.0)
     return tf.keras.applications.efficientnet.preprocess_input(image)
 
 

@@ -49,6 +49,7 @@ smart_agriculture/
 
 ---
 
+<<<<<<< Updated upstream
 ## Quick Start
 
 ### 1. Install Dependencies
@@ -89,6 +90,108 @@ Then visit **http://localhost:8000/docs** for the interactive Swagger UI.
 
 ```bash
 pytest smart_agriculture/tests/ -v
+=======
+
+## Quick Start (Windows)
+
+This starts the FastAPI backend and Streamlit UI using the saved models. Run the
+commands from the repository root (the folder containing `requirements.txt`) in
+PowerShell. The project targets Python 3.12.11 (see `.python-version`).
+
+### 1. Create the environment and install dependencies
+
+```powershell
+python --version
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Confirm `python --version` reports Python 3.12.x.
+
+If PowerShell blocks activation, allow it for this terminal and activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+### 2. Check the saved model files
+
+The prediction endpoints need these files under `models\`:
+
+- `yield_model.joblib`
+- `crop_recommendation.joblib` and `crop_recommendation_metadata.json`
+- `disease_model.keras` and `disease_classes.json`
+
+Training is not needed when these files are already present. Model files are
+ignored by Git, so a fresh checkout may need them restored or trained before
+predictions will work.
+
+### 3. Configure weather lookup (optional)
+
+Only location-based yield and crop recommendation requests need an OpenWeather
+API key. Create a local `.env` file in the repository root with:
+
+```text
+WEATHER_API_KEY=your-openweather-api-key
+```
+
+The backend loads this file automatically. Do not commit the key or put it in
+the Streamlit UI.
+
+### 4. Start the backend
+
+In the first PowerShell terminal, from the repository root with `.venv` active:
+
+```powershell
+python -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Leave this terminal running. Open **http://127.0.0.1:8000/** to check the health
+response, or **http://127.0.0.1:8000/docs** to try the API.
+
+### 5. Start the UI
+
+Open a second PowerShell terminal with its working directory set to the
+repository root, then activate the same environment:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m streamlit run ui/app.py
+```
+
+Open **http://localhost:8501**. The UI connects to the backend at
+`http://127.0.0.1:8000` by default; keep both terminals running.
+
+In the sidebar, select **Disease Detection**, **Crop Recommendation**, or **Crop
+Yield Prediction**. Provide the requested inputs, including a leaf image for
+disease detection. For location-based yield or crop recommendations, configure
+the weather API key in step 3.
+
+### Optional: train or retrain models
+
+Training is separate from starting the app and requires the appropriate training
+data. The disease model requires the [PlantVillage dataset](https://github.com/spMohanty/PlantVillage-Dataset):
+
+```powershell
+python -m modules.disease_detection.train data/color
+```
+
+Yield and crop recommendation training use `data\crop_yield.csv` and
+`data\crop_recommendation.csv`, respectively:
+
+```powershell
+python -m modules.yield_prediction.train
+python -m modules.recommendation.train
+```
+
+### Run tests
+
+```powershell
+python -m pytest -q
+>>>>>>> Stashed changes
 ```
 
 ---
