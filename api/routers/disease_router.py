@@ -72,12 +72,8 @@ def _validate_upload_metadata(file: UploadFile) -> None:
 
 @router.post("/predict", response_model=DiseaseOutput)
 async def predict_disease(file: UploadFile = File(...)):
-<<<<<<< Updated upstream
-    """Classify a crop leaf image and return the disease class."""
-=======
     """Classify a crop leaf image and return the disease class and management details."""
     _validate_upload_metadata(file)
->>>>>>> Stashed changes
     try:
         from modules.disease_detection.predict import predict
 

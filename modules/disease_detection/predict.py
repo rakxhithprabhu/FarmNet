@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import tempfile
+import zipfile
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,67 @@ from modules.disease_detection.disease_info import get_disease_details
 from modules.disease_detection.preprocessing import preprocess_image
 
 _MODEL_CACHE: dict[tuple[str, str, float, float], tuple[tf.keras.Model, list[str]]] = {}
+_UNSUPPORTED_KERAS_CONFIG_KEYS = (
+    "input_axes",
+    "output_axes",
+    "renorm",
+    "renorm_clipping",
+    "renorm_momentum",
+    "quantization_config",
+)
+
+
+class _CompatRescaling(tf.keras.layers.Rescaling):
+    """Rescaling fallback for older Keras 3 releases with list-valued scale bugs."""
+
+    def call(self, inputs: tf.Tensor) -> tf.Tensor:
+        dtype = self.compute_dtype
+        scale = tf.convert_to_tensor(self.scale, dtype=dtype)
+        offset = tf.convert_to_tensor(self.offset, dtype=dtype)
+        return tf.cast(inputs, dtype) * scale + offset
+
+    def compute_output_shape(self, input_shape: tuple[int | None, ...]) -> tuple[int | None, ...]:
+        return input_shape
+
+
+def _sanitize_keras_config(node: Any) -> None:
+    """Strip newer Keras config keys and patch list-scale Rescaling entries in-place."""
+    if isinstance(node, dict):
+        class_name = node.get("class_name")
+        config = node.get("config")
+        if isinstance(config, dict):
+            for key in _UNSUPPORTED_KERAS_CONFIG_KEYS:
+                config.pop(key, None)
+            if class_name == "Rescaling" and isinstance(config.get("scale"), list):
+                node["class_name"] = "_CompatRescaling"
+                node["registered_name"] = "_CompatRescaling"
+        for value in node.values():
+            _sanitize_keras_config(value)
+    elif isinstance(node, list):
+        for item in node:
+            _sanitize_keras_config(item)
+
+
+def _load_compat_keras_model(model_path: Path) -> tf.keras.Model:
+    """Load a `.keras` archive after stripping forward-incompatible config fields."""
+    with zipfile.ZipFile(model_path, "r") as source_zip:
+        if "config.json" not in source_zip.namelist():
+            raise ValueError(f"Unsupported model archive: {model_path}")
+        config = json.loads(source_zip.read("config.json"))
+        _sanitize_keras_config(config)
+        sanitized_config = json.dumps(config).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            compat_path = Path(tmp_dir) / model_path.name
+            with zipfile.ZipFile(compat_path, "w") as target_zip:
+                for entry in source_zip.namelist():
+                    payload = sanitized_config if entry == "config.json" else source_zip.read(entry)
+                    target_zip.writestr(entry, payload)
+            return tf.keras.models.load_model(
+                compat_path,
+                custom_objects={"_CompatRescaling": _CompatRescaling},
+                compile=False,
+            )
 
 
 def clear_model_cache() -> None:
@@ -47,7 +110,12 @@ def _load_model() -> tuple[tf.keras.Model, list[str]]:
         if isinstance(mapping, dict)
         else list(mapping)
     )
-    model = tf.keras.models.load_model(model_path)
+    try:
+        model = tf.keras.models.load_model(model_path)
+    except (TypeError, ValueError) as exc:
+        if not zipfile.is_zipfile(model_path):
+            raise exc
+        model = _load_compat_keras_model(model_path)
     _MODEL_CACHE.clear()
     _MODEL_CACHE[cache_key] = (model, class_names)
     return model, class_names

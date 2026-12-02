@@ -93,15 +93,6 @@ def _build_model(
     return tf.keras.Model(inputs, outputs, name="disease_efficientnet_b0")
 
 
-<<<<<<< Updated upstream
-def _callbacks() -> list[tf.keras.callbacks.Callback]:
-    DISEASE_MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-    return [
-        tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=3),
-        tf.keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.2, patience=2),
-        tf.keras.callbacks.ModelCheckpoint(DISEASE_MODEL_PATH, monitor="val_accuracy", save_best_only=True),
-    ]
-=======
 def _build_head_model(feature_dim: int, num_classes: int) -> tf.keras.Model:
     """Build a standalone classifier head matching the full model's head layers."""
     inputs = tf.keras.Input(shape=(feature_dim,), name="gap_features")
@@ -134,7 +125,6 @@ def _extract_embeddings(
         all_features.append(feats)
         all_labels.append(batch_labels.numpy())
     return np.concatenate(all_features, axis=0), np.concatenate(all_labels, axis=0)
->>>>>>> Stashed changes
 
 
 def _sync_head_weights(full_model: tf.keras.Model, head_model: tf.keras.Model) -> None:

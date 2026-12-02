@@ -6,7 +6,7 @@ An **Integrated Machine Learning-Based Smart Agriculture Platform** that provide
 |---|---|---|
 | **Yield Prediction** | Forecast crop yield (tons/hectare) | RF, XGBoost, Linear Regression |
 | **Disease Detection** | Classify crop leaf diseases | CNN (ResNet-18 transfer learning) |
-| **Recommendation** | Suggest fertiliser & medicine | Rule-based engine |
+| **Recommendation** | Rank crops and suggest fertiliser / medicine | Random Forest and rule-based engine |
 
 > **No IoT / embedded hardware required.** Weather data is fetched via API.
 
@@ -15,12 +15,13 @@ An **Integrated Machine Learning-Based Smart Agriculture Platform** that provide
 ## Project Structure
 
 ```
-smart_agriculture/
+FarmNet/
 ├── config/
 │   └── settings.py              # Central configuration
 ├── data/
 │   ├── generate_dataset.py      # Synthetic dataset generator
-│   └── crop_yield.csv            # (generated)
+│   ├── crop_yield.csv            # (generated)
+│   └── crop_recommendation.csv   # Crop recommendation training data
 ├── models/                       # Persisted model artefacts
 ├── modules/
 │   ├── yield_prediction/
@@ -32,7 +33,9 @@ smart_agriculture/
 │   │   ├── train.py              # ResNet-18 fine-tuning
 │   │   └── predict.py            # Image classification inference
 │   └── recommendation/
-│       └── engine.py             # Rule-based recommendation logic
+│       ├── crop_predictor.py     # Crop ranking model
+│       ├── train.py              # Crop model training command
+│       └── engine.py             # Fertiliser / medicine rules
 ├── api/
 │   ├── main.py                   # FastAPI app entry-point
 │   └── routers/
@@ -48,49 +51,6 @@ smart_agriculture/
 ```
 
 ---
-
-<<<<<<< Updated upstream
-## Quick Start
-
-### 1. Install Dependencies
-
-```bash
-pip install -r smart_agriculture/requirements.txt
-```
-
-### 2. Generate Synthetic Dataset (for development)
-
-```bash
-python -m smart_agriculture.data.generate_dataset
-```
-
-### 3. Train the Yield Prediction Model
-
-```bash
-python -m smart_agriculture.modules.yield_prediction.train
-```
-
-### 4. Train the Disease Detection Model
-
-Requires the [PlantVillage dataset](https://github.com/spMohanty/PlantVillage-Dataset):
-
-```bash
-python -m smart_agriculture.modules.disease_detection.train /path/to/plantvillage
-```
-
-### 5. Start the API Server
-
-```bash
-uvicorn smart_agriculture.api.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-Then visit **http://localhost:8000/docs** for the interactive Swagger UI.
-
-### 6. Run Tests
-
-```bash
-pytest smart_agriculture/tests/ -v
-=======
 
 ## Quick Start (Windows)
 
@@ -122,12 +82,15 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 The prediction endpoints need these files under `models\`:
 
 - `yield_model.joblib`
-- `crop_recommendation.joblib` and `crop_recommendation_metadata.json`
+- `crop_recommendation.joblib`
 - `disease_model.keras` and `disease_classes.json`
 
 Training is not needed when these files are already present. Model files are
 ignored by Git, so a fresh checkout may need them restored or trained before
 predictions will work.
+
+The Crop Recommendation page also uses `data\crop_recommendation.csv` for its
+soil, season, and water-source choices and model training.
 
 ### 3. Configure weather lookup (optional)
 
@@ -146,7 +109,7 @@ the Streamlit UI.
 In the first PowerShell terminal, from the repository root with `.venv` active:
 
 ```powershell
-python -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Leave this terminal running. Open **http://127.0.0.1:8000/** to check the health
@@ -159,7 +122,7 @@ repository root, then activate the same environment:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python -m streamlit run ui/app.py
+.\.venv\Scripts\python.exe -m streamlit run ui/app.py
 ```
 
 Open **http://localhost:8501**. The UI connects to the backend at
@@ -180,7 +143,8 @@ python -m modules.disease_detection.train data/color
 ```
 
 Yield and crop recommendation training use `data\crop_yield.csv` and
-`data\crop_recommendation.csv`, respectively:
+`data\crop_recommendation.csv`, respectively. Train the crop model before using
+the Crop Recommendation page if `models\crop_recommendation.joblib` is absent:
 
 ```powershell
 python -m modules.yield_prediction.train
@@ -191,7 +155,6 @@ python -m modules.recommendation.train
 
 ```powershell
 python -m pytest -q
->>>>>>> Stashed changes
 ```
 
 ---
@@ -206,6 +169,7 @@ python -m pytest -q
 | `POST` | `/api/disease/predict` | Classify leaf disease (image upload) |
 | `POST` | `/api/disease/train` | Train disease model |
 | `POST` | `/api/recommend/` | Get fertiliser & medicine recommendation |
+| `POST` | `/api/recommend/crop` | Rank crops from soil and weather inputs |
 
 ---
 
@@ -222,6 +186,7 @@ python -m pytest -q
 - Data augmentation (flips, rotations, colour jitter) helps prevent over-fitting.
 
 ### Recommendation Engine
+- A trained **Random Forest** ranks crops from soil, nutrients, and weather data.
 - A **transparent, rule-based** system maps disease classes to medicines and yield levels to fertiliser suggestions.
 - Weather adjustments (temperature, humidity) modify recommendations in real time.
 - Easy for domain experts to audit and extend without retraining.

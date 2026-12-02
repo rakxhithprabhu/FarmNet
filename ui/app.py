@@ -107,6 +107,14 @@ def _yield_page() -> None:
 def _recommendation_page() -> None:
     st.title("Crop Recommendation")
     st.caption("Ranked recommendations are provided by the trained FarmNet model.")
+    if not RECOMMENDATION_DATASET_PATH.is_file():
+        st.error(
+            "Crop Recommendation requires the dataset file "
+            f"`{RECOMMENDATION_DATASET_PATH}` to populate its input choices. "
+            "Restore that file from the project dataset before using this page."
+        )
+        return
+
     recommendation_data = pd.read_csv(
         RECOMMENDATION_DATASET_PATH,
         usecols=["SOIL", "SEASON", "WATER_SOURCE"],

@@ -8,15 +8,20 @@ every module imports from a single source of truth.
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 MODEL_DIR = BASE_DIR / "models"
+load_dotenv(BASE_DIR / ".env")
 
 YIELD_DATASET_PATH = DATA_DIR / "crop_yield.csv"
 YIELD_MODEL_PATH = MODEL_DIR / "yield_model.joblib"
+RECOMMENDATION_DATASET_PATH = DATA_DIR / "crop_recommendation.csv"
+RECOMMENDATION_MODEL_PATH = MODEL_DIR / "crop_recommendation.joblib"
 
 DISEASE_MODEL_PATH = MODEL_DIR / "disease_model.keras"
 DISEASE_CLASS_NAMES_PATH = MODEL_DIR / "disease_classes.json"

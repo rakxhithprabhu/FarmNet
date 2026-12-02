@@ -102,6 +102,57 @@ def test_saved_model_loading_and_prediction(tmp_path, monkeypatch):
     assert api_result["class"] == api_result["disease"]
 
 
+def test_saved_model_compat_fallback_loads_newer_keras_config(tmp_path, monkeypatch):
+    import zipfile
+    from modules.disease_detection import predict as prediction_module
+
+    prediction_module.clear_model_cache()
+    inputs = tf.keras.Input(shape=(224, 224, 3), name="image")
+    x = tf.keras.layers.Rescaling(scale=[1.0, 1.0, 1.0], offset=0.0, name="list_rescaling")(inputs)
+    x = tf.keras.layers.GlobalAveragePooling2D(name="gap")(x)
+    x = tf.keras.layers.BatchNormalization(name="bn")(x)
+    outputs = tf.keras.layers.Dense(2, activation="softmax", name="out")(x)
+    model = tf.keras.Model(inputs, outputs)
+
+    raw_path = tmp_path / "raw.keras"
+    compat_path = tmp_path / "disease_model.keras"
+    classes_path = tmp_path / "disease_classes.json"
+    model.save(raw_path)
+
+    with zipfile.ZipFile(raw_path, "r") as zin:
+        cfg = json.loads(zin.read("config.json"))
+        for layer in cfg["config"]["layers"]:
+            layer_cfg = layer.get("config", {})
+            if layer.get("class_name") == "BatchNormalization":
+                layer_cfg.update({"renorm": False, "renorm_clipping": None, "renorm_momentum": 0.99})
+            if layer.get("class_name") == "Dense":
+                layer_cfg["quantization_config"] = None
+                layer_cfg["kernel_initializer"]["config"].update(
+                    {"input_axes": None, "output_axes": None}
+                )
+        with zipfile.ZipFile(compat_path, "w") as zout:
+            for entry in zin.namelist():
+                data = json.dumps(cfg).encode("utf-8") if entry == "config.json" else zin.read(entry)
+                zout.writestr(entry, data)
+
+    classes_path.write_text(json.dumps({"0": "Potato___Late_blight", "1": "Tomato___healthy"}), encoding="utf-8")
+    image_path = _dataset(tmp_path) / "Tomato___healthy" / "image_0.png"
+    monkeypatch.setattr(prediction_module, "DISEASE_MODEL_PATH", compat_path)
+    monkeypatch.setattr(prediction_module, "DISEASE_CLASS_NAMES_PATH", classes_path)
+
+    original_load_model = tf.keras.models.load_model
+
+    def simulated_older_keras_load(path, *args, **kwargs):
+        if path == compat_path:
+            raise TypeError("VarianceScaling.__init__() got an unexpected keyword argument 'input_axes'")
+        return original_load_model(path, *args, **kwargs)
+
+    monkeypatch.setattr(tf.keras.models, "load_model", simulated_older_keras_load)
+    result = prediction_module.predict_disease(str(image_path))
+    assert result["disease"] in {"Potato___Late_blight", "Tomato___healthy"}
+    assert len(result["top_predictions"]) == 2
+
+
 def test_predict_rejects_empty_and_invalid_image_bytes():
     from modules.disease_detection import predict as prediction_module
 
