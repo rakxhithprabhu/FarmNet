@@ -68,3 +68,131 @@ def test_predict_disease_client_infers_mime_and_parses_result(monkeypatch):
     assert result["disease_class"] == "Tomato___healthy"
     assert captured["url"] == "http://localhost:8000/api/disease/predict"
     assert captured["files"]["file"] == ("leaf.png", b"pngbytes", "image/png")
+
+
+class _DummyCtx:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+class _RecordingStreamlit:
+    def __init__(self):
+        self.markdown_calls: list[str] = []
+        self.error_calls: list[str] = []
+        self.info_calls: list[str] = []
+        self.write_calls: list[str] = []
+
+    def markdown(self, body: str, unsafe_allow_html: bool = False):
+        self.markdown_calls.append(body)
+
+    def error(self, message: str):
+        self.error_calls.append(message)
+
+    def info(self, message: str):
+        self.info_calls.append(message)
+
+    def write(self, message: str):
+        self.write_calls.append(message)
+
+    def container(self, **kwargs):
+        return _DummyCtx()
+
+    def expander(self, label: str):
+        return _DummyCtx()
+
+
+def _assert_clean_html_blocks(calls: list[str]) -> None:
+    for body in calls:
+        lines = body.splitlines()
+        assert lines, "Expected non-empty HTML block"
+        assert all(line.strip() for line in lines), f"Blank line found in HTML block: {body!r}"
+        assert all(not line.startswith("    ") for line in lines), (
+            f"Indented line found in HTML block: {body!r}"
+        )
+
+
+def test_show_yield_result_renders_actual_r2_only_when_present(monkeypatch):
+    from ui import components
+
+    fake_st = _RecordingStreamlit()
+    monkeypatch.setattr(components, "st", fake_st)
+
+    components.show_yield_result(
+        {
+            "predicted_yield": 4.02,
+            "unit": "tons/hectare",
+            "weather": {"temperature": 28.0, "humidity": 65.0, "rainfall": 12.0},
+        }
+    )
+    _assert_clean_html_blocks(fake_st.markdown_calls)
+    rendered_without_r2 = "\n".join(fake_st.markdown_calls)
+    assert "4.02 tons/hectare" in rendered_without_r2
+    assert "R² Score" not in rendered_without_r2
+    assert "28.0 °C" in rendered_without_r2
+
+    fake_st.markdown_calls.clear()
+    components.show_yield_result({"predicted_yield": 4.02, "unit": "tons/hectare", "r2_score": 0.912})
+    _assert_clean_html_blocks(fake_st.markdown_calls)
+    assert "R² Score: 0.912" in "\n".join(fake_st.markdown_calls)
+
+
+def test_show_recommendations_and_weather_card(monkeypatch):
+    from ui import components
+
+    fake_st = _RecordingStreamlit()
+    monkeypatch.setattr(components, "st", fake_st)
+
+    components.render_weather_card({"temperature": 28.5, "humidity": 65.0, "rainfall": 0.0})
+    _assert_clean_html_blocks(fake_st.markdown_calls)
+    assert "28.5°C" in fake_st.markdown_calls[-1]
+    assert "65% Humidity" in fake_st.markdown_calls[-1]
+
+    components.show_recommendations(
+        {
+            "crop": "rice",
+            "recommendations": [
+                {"crop": "rice", "confidence": 0.91},
+                {"crop": "maize", "confidence": 0.06},
+                {"crop": "cotton", "confidence": 0.03},
+            ],
+            "weather": {"temperature": 28.5, "humidity": 65.0},
+        }
+    )
+    _assert_clean_html_blocks(fake_st.markdown_calls)
+    rendered = "\n".join(fake_st.markdown_calls)
+    assert "Rice" in rendered
+    assert "91.0% match" in rendered
+
+
+def test_show_disease_result_renders_status_and_confidence(monkeypatch):
+    from ui import components
+
+    fake_st = _RecordingStreamlit()
+    monkeypatch.setattr(components, "st", fake_st)
+
+    components.show_disease_result(
+        {
+            "disease_class": "Tomato___Late_blight",
+            "confidence": 0.9661,
+            "crop": "Tomato",
+            "disease_name": "Late blight",
+            "is_healthy": False,
+            "status": "Diseased",
+            "description": "Oomycete disease.",
+            "suggested_action": "Apply Mancozeb.",
+            "top_predictions": [
+                {"crop": "Tomato", "disease_name": "Late blight", "confidence": 0.9661},
+                {"crop": "Potato", "disease_name": "Late blight", "confidence": 0.0148},
+            ],
+        }
+    )
+    _assert_clean_html_blocks([fake_st.markdown_calls[0]])
+    rendered = "\n".join(fake_st.markdown_calls)
+    assert "Tomato — Late blight" in rendered
+    assert "96.6%" in rendered
+    assert fake_st.info_calls == ["Apply Mancozeb."]
+    assert len(fake_st.write_calls) == 3
+
