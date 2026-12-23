@@ -33,6 +33,12 @@ try:
         show_recommendations,
         show_yield_result,
     )
+    from ui.local_service import (
+        configure_weather_api_key,
+        predict_disease_local,
+        predict_yield_local,
+        recommend_crop_local,
+    )
     from ui.styles import HEADER_ICONS, inject_theme_css
 except ModuleNotFoundError:
     from api_client import (
@@ -51,6 +57,12 @@ except ModuleNotFoundError:
         show_recommendations,
         show_yield_result,
     )
+    from local_service import (
+        configure_weather_api_key,
+        predict_disease_local,
+        predict_yield_local,
+        recommend_crop_local,
+    )
     from styles import HEADER_ICONS, inject_theme_css
 
 st.set_page_config(
@@ -61,6 +73,7 @@ st.set_page_config(
 )
 
 API_URL = resolve_api_url(st.secrets)
+configure_weather_api_key(st.secrets)
 
 NAV_ITEMS = [
     ("Crop Yield Prediction", "Yield Prediction", "📈"),
@@ -199,7 +212,11 @@ def _yield_page() -> None:
 
         try:
             with st.spinner("Getting automatic data and predicting yield..."):
-                result = predict_yield(payload, API_URL)
+                result = (
+                    predict_yield(payload, API_URL)
+                    if API_URL
+                    else predict_yield_local(payload)
+                )
             st.session_state["last_yield_result"] = result
             st.session_state["last_yield_location"] = location.strip()
             st.rerun()
@@ -284,7 +301,11 @@ def _recommendation_page() -> None:
         }
         try:
             with st.spinner("Getting automatic data and generating recommendations..."):
-                result = recommend_crop(payload, API_URL)
+                result = (
+                    recommend_crop(payload, API_URL)
+                    if API_URL
+                    else recommend_crop_local(payload)
+                )
             st.session_state["last_rec_result"] = result
             st.session_state["last_rec_location"] = location.strip()
             st.rerun()
@@ -325,11 +346,21 @@ def _disease_page() -> None:
         if predict_clicked:
             try:
                 with st.spinner("Uploading image and running disease detection..."):
-                    result = predict_disease(
-                        image.getvalue(),
-                        image.name,
-                        API_URL,
-                        content_type=getattr(image, "type", None),
+                    image_bytes = image.getvalue()
+                    content_type = getattr(image, "type", None)
+                    result = (
+                        predict_disease(
+                            image_bytes,
+                            image.name,
+                            API_URL,
+                            content_type=content_type,
+                        )
+                        if API_URL
+                        else predict_disease_local(
+                            image_bytes,
+                            image.name,
+                            content_type=content_type,
+                        )
                     )
                 st.session_state["last_disease_image"] = image.name
                 st.session_state["last_disease_result"] = result

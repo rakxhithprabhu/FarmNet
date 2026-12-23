@@ -15,8 +15,8 @@ DEFAULT_API_URL = "http://127.0.0.1:8000"
 
 def resolve_api_url(
     secrets: Mapping[str, Any] | None = None,
-    default: str = DEFAULT_API_URL,
-) -> str:
+    default: str | None = None,
+) -> str | None:
     """Resolve the backend API URL from env var, Streamlit secrets, or default."""
     env_url = os.getenv("FARMNET_API_URL", "").strip()
     if env_url:
@@ -28,7 +28,7 @@ def resolve_api_url(
             secret_url = ""
         if secret_url:
             return secret_url.rstrip("/")
-    return default.rstrip("/")
+    return default.rstrip("/") if default else None
 
 
 class FarmNetAPIError(RuntimeError):

@@ -199,7 +199,7 @@ def test_show_disease_result_renders_status_and_confidence(monkeypatch):
 
 def test_resolve_api_url_precedence(monkeypatch):
     monkeypatch.delenv("FARMNET_API_URL", raising=False)
-    assert resolve_api_url({}) == "http://127.0.0.1:8000"
+    assert resolve_api_url({}) is None
     assert (
         resolve_api_url({"FARMNET_API_URL": " https://farmnet-api.onrender.com/ "})
         == "https://farmnet-api.onrender.com"
@@ -209,11 +209,76 @@ def test_resolve_api_url_precedence(monkeypatch):
         def get(self, key, default=None):
             raise FileNotFoundError("no secrets.toml")
 
-    assert resolve_api_url(BrokenSecrets()) == "http://127.0.0.1:8000"
+    assert resolve_api_url(BrokenSecrets()) is None
+    assert resolve_api_url({}, default="http://127.0.0.1:8000") == "http://127.0.0.1:8000"
 
     monkeypatch.setenv("FARMNET_API_URL", "https://env-backend.example.com/")
     assert (
         resolve_api_url({"FARMNET_API_URL": "https://secret-backend.example.com"})
         == "https://env-backend.example.com"
     )
+
+
+def test_configure_weather_api_key_from_secrets(monkeypatch):
+    from api.services import weather
+    from config import settings
+    from ui.local_service import configure_weather_api_key
+
+    monkeypatch.delenv("WEATHER_API_KEY", raising=False)
+    monkeypatch.setattr(settings, "WEATHER_API_KEY", "")
+    monkeypatch.setattr(weather, "WEATHER_API_KEY", "")
+
+    configure_weather_api_key({"WEATHER_API_KEY": "  test-secret-key  "})
+    assert settings.WEATHER_API_KEY == "test-secret-key"
+    assert weather.WEATHER_API_KEY == "test-secret-key"
+
+
+def test_local_service_yield_and_crop(monkeypatch):
+    from ui import local_service
+
+    monkeypatch.setattr(
+        local_service,
+        "_get_weather",
+        lambda location: {"temperature": 28.0, "humidity": 70.0, "rainfall": 120.0},
+    )
+
+    yield_res = local_service.predict_yield_local(
+        {
+            "soil_type": "clay",
+            "area_hectares": 2.5,
+            "crop_type": "rice",
+            "season": "kharif",
+            "location": "Bengaluru",
+        }
+    )
+    assert isinstance(yield_res["predicted_yield"], float)
+    assert yield_res["unit"] == "tons/hectare"
+    assert yield_res["weather"] == {"temperature": 28.0, "humidity": 70.0, "rainfall": 120.0}
+
+    crop_res = local_service.recommend_crop_local(
+        {
+            "soil": "Alluvial soil",
+            "season": "kharif",
+            "water_source": "irrigated",
+            "soil_ph": 6.8,
+            "N": 90,
+            "P": 42,
+            "K": 43,
+            "location": "Bengaluru",
+            "top_k": 3,
+        }
+    )
+    assert isinstance(crop_res["crop"], str)
+    assert len(crop_res["recommendations"]) == 3
+    assert all(0 <= item["confidence"] <= 1 for item in crop_res["recommendations"])
+    assert crop_res["weather"] == {"temperature": 28.0, "humidity": 70.0}
+
+
+def test_local_service_disease_validation():
+    from ui.local_service import predict_disease_local
+
+    with pytest.raises(FarmNetAPIError, match="Unsupported file format"):
+        predict_disease_local(b"hello", "notes.txt", "text/plain")
+    with pytest.raises(FarmNetAPIError, match="empty"):
+        predict_disease_local(b"", "leaf.png", "image/png")
 
