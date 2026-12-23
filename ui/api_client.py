@@ -3,10 +3,32 @@
 from __future__ import annotations
 
 import mimetypes
+import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import requests
+
+DEFAULT_API_URL = "http://127.0.0.1:8000"
+
+
+def resolve_api_url(
+    secrets: Mapping[str, Any] | None = None,
+    default: str = DEFAULT_API_URL,
+) -> str:
+    """Resolve the backend API URL from env var, Streamlit secrets, or default."""
+    env_url = os.getenv("FARMNET_API_URL", "").strip()
+    if env_url:
+        return env_url.rstrip("/")
+    if secrets is not None:
+        try:
+            secret_url = str(secrets.get("FARMNET_API_URL", "")).strip()
+        except Exception:
+            secret_url = ""
+        if secret_url:
+            return secret_url.rstrip("/")
+    return default.rstrip("/")
 
 
 class FarmNetAPIError(RuntimeError):

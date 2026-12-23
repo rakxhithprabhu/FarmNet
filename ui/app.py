@@ -22,6 +22,7 @@ try:
         predict_disease,
         predict_yield,
         recommend_crop,
+        resolve_api_url,
     )
     from ui.components import (
         render_page_header,
@@ -39,6 +40,7 @@ except ModuleNotFoundError:
         predict_disease,
         predict_yield,
         recommend_crop,
+        resolve_api_url,
     )
     from components import (
         render_page_header,
@@ -58,7 +60,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-API_URL = os.getenv("FARMNET_API_URL", "http://127.0.0.1:8000")
+API_URL = resolve_api_url(st.secrets)
 
 NAV_ITEMS = [
     ("Crop Yield Prediction", "Yield Prediction", "📈"),

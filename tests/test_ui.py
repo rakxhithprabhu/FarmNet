@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 import requests
 
-from ui.api_client import FarmNetAPIError, _post, predict_disease
+from ui.api_client import FarmNetAPIError, _post, predict_disease, resolve_api_url
 
 
 class FakeResponse:
@@ -195,4 +195,25 @@ def test_show_disease_result_renders_status_and_confidence(monkeypatch):
     assert "96.6%" in rendered
     assert fake_st.info_calls == ["Apply Mancozeb."]
     assert len(fake_st.write_calls) == 3
+
+
+def test_resolve_api_url_precedence(monkeypatch):
+    monkeypatch.delenv("FARMNET_API_URL", raising=False)
+    assert resolve_api_url({}) == "http://127.0.0.1:8000"
+    assert (
+        resolve_api_url({"FARMNET_API_URL": " https://farmnet-api.onrender.com/ "})
+        == "https://farmnet-api.onrender.com"
+    )
+
+    class BrokenSecrets:
+        def get(self, key, default=None):
+            raise FileNotFoundError("no secrets.toml")
+
+    assert resolve_api_url(BrokenSecrets()) == "http://127.0.0.1:8000"
+
+    monkeypatch.setenv("FARMNET_API_URL", "https://env-backend.example.com/")
+    assert (
+        resolve_api_url({"FARMNET_API_URL": "https://secret-backend.example.com"})
+        == "https://env-backend.example.com"
+    )
 
