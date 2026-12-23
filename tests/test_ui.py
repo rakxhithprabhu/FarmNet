@@ -282,3 +282,67 @@ def test_local_service_disease_validation():
     with pytest.raises(FarmNetAPIError, match="empty"):
         predict_disease_local(b"", "leaf.png", "image/png")
 
+
+def test_crop_predictor_recovers_from_sklearn_pickle_mismatch(tmp_path, monkeypatch):
+    import pandas as pd
+
+    from modules.recommendation import crop_predictor
+
+    fake_model = tmp_path / "crop_recommendation.joblib"
+    fake_model.write_bytes(b"incompatible-pickle")
+    fake_csv = tmp_path / "crop_recommendation.csv"
+    pd.DataFrame(
+        [
+            {
+                "SOIL": "Alluvial soil",
+                "SEASON": "kharif",
+                "WATER_SOURCE": "irrigated",
+                "SOIL_PH": 6.5,
+                "TEMP": 28.0,
+                "RELATIVE_HUMIDITY": 70.0,
+                "N": 90.0,
+                "P": 42.0,
+                "K": 43.0,
+                "CROPS": "rice",
+            },
+            {
+                "SOIL": "Sandy soil",
+                "SEASON": "rabi",
+                "WATER_SOURCE": "rainfed",
+                "SOIL_PH": 7.2,
+                "TEMP": 20.0,
+                "RELATIVE_HUMIDITY": 45.0,
+                "N": 40.0,
+                "P": 25.0,
+                "K": 20.0,
+                "CROPS": "wheat",
+            },
+        ]
+    ).to_csv(fake_csv, index=False)
+
+    monkeypatch.setattr(crop_predictor, "RECOMMENDATION_MODEL_PATH", fake_model)
+    monkeypatch.setattr(crop_predictor, "RECOMMENDATION_DATASET_PATH", fake_csv)
+    crop_predictor._MODEL_CACHE.clear()
+
+    def raise_cinit(_path):
+        raise TypeError("cinit() takes exactly 4 positional arguments (3 given)")
+
+    monkeypatch.setattr(crop_predictor.joblib, "load", raise_cinit)
+
+    result = crop_predictor.recommend_crop(
+        soil="Alluvial soil",
+        season="kharif",
+        water_source="irrigated",
+        soil_ph=6.5,
+        temperature=28.0,
+        humidity=70.0,
+        nitrogen=90.0,
+        phosphorus=42.0,
+        potassium=43.0,
+        top_k=2,
+    )
+    assert result["crop"] in {"rice", "wheat"}
+    assert len(result["recommendations"]) == 2
+    assert all(0 <= item["confidence"] <= 1 for item in result["recommendations"])
+    crop_predictor._MODEL_CACHE.clear()
+

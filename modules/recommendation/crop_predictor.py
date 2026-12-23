@@ -21,6 +21,8 @@ NUMERIC_FEATURES = ["SOIL_PH", "TEMP", "RELATIVE_HUMIDITY", "N", "P", "K"]
 TARGET = "CROPS"
 FEATURES = CATEGORICAL_FEATURES + NUMERIC_FEATURES
 
+_MODEL_CACHE: dict[tuple[str, float], Pipeline] = {}
+
 
 def _load_dataset(dataset_path: str | Path) -> pd.DataFrame:
     frame = pd.read_csv(dataset_path)
@@ -51,26 +53,14 @@ def _load_dataset(dataset_path: str | Path) -> pd.DataFrame:
     return frame
 
 
-def train_model(dataset_path: str | Path = RECOMMENDATION_DATASET_PATH) -> dict[str, Any]:
-    """Train and save the crop recommendation model."""
-    frame = _load_dataset(dataset_path)
-    features = frame[FEATURES]
-    target = frame[TARGET]
-    x_train, x_test, y_train, y_test = train_test_split(
-        features,
-        target,
-        test_size=0.2,
-        random_state=42,
-        stratify=target,
-    )
-
+def _build_pipeline() -> Pipeline:
     preprocessor = ColumnTransformer(
         transformers=[
             ("categorical", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL_FEATURES),
             ("numeric", StandardScaler(), NUMERIC_FEATURES),
         ]
     )
-    model = Pipeline(
+    return Pipeline(
         steps=[
             ("preprocessor", preprocessor),
             (
@@ -84,11 +74,60 @@ def train_model(dataset_path: str | Path = RECOMMENDATION_DATASET_PATH) -> dict[
             ),
         ]
     )
+
+
+def _load_model() -> Pipeline:
+    """Load the saved pipeline, retraining in memory if pickled under another sklearn version."""
+    model_path = Path(RECOMMENDATION_MODEL_PATH)
+    dataset_path = Path(RECOMMENDATION_DATASET_PATH)
+
+    if model_path.is_file():
+        cache_key = (str(model_path.resolve()), model_path.stat().st_mtime)
+        if cache_key in _MODEL_CACHE:
+            return _MODEL_CACHE[cache_key]
+        try:
+            model: Pipeline = joblib.load(model_path)
+            _MODEL_CACHE.clear()
+            _MODEL_CACHE[cache_key] = model
+            return model
+        except (TypeError, ValueError, AttributeError) as exc:
+            if not dataset_path.is_file():
+                raise RuntimeError(
+                    f"Crop recommendation model is incompatible with installed scikit-learn: {exc}"
+                ) from exc
+            frame = _load_dataset(dataset_path)
+            fallback_model = _build_pipeline()
+            fallback_model.fit(frame[FEATURES], frame[TARGET])
+            _MODEL_CACHE.clear()
+            _MODEL_CACHE[cache_key] = fallback_model
+            return fallback_model
+
+    raise FileNotFoundError(
+        f"Crop recommendation model not found: {RECOMMENDATION_MODEL_PATH}. "
+        "Train it with `python -m modules.recommendation.train`."
+    )
+
+
+def train_model(dataset_path: str | Path = RECOMMENDATION_DATASET_PATH) -> dict[str, Any]:
+    """Train and save the crop recommendation model."""
+    frame = _load_dataset(dataset_path)
+    features = frame[FEATURES]
+    target = frame[TARGET]
+    x_train, x_test, y_train, y_test = train_test_split(
+        features,
+        target,
+        test_size=0.2,
+        random_state=42,
+        stratify=target,
+    )
+
+    model = _build_pipeline()
     model.fit(x_train, y_train)
     accuracy = float(accuracy_score(y_test, model.predict(x_test)))
 
     RECOMMENDATION_MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, RECOMMENDATION_MODEL_PATH)
+    _MODEL_CACHE.clear()
     return {
         "dataset": str(Path(dataset_path).resolve()),
         "rows": len(frame),
@@ -115,13 +154,7 @@ def recommend_crop(
     if not isinstance(top_k, int) or isinstance(top_k, bool) or not 1 <= top_k <= 20:
         raise ValueError("top_k must be an integer between 1 and 20.")
 
-    if not RECOMMENDATION_MODEL_PATH.is_file():
-        raise FileNotFoundError(
-            f"Crop recommendation model not found: {RECOMMENDATION_MODEL_PATH}. "
-            "Train it with `python -m modules.recommendation.train`."
-        )
-
-    model: Pipeline = joblib.load(RECOMMENDATION_MODEL_PATH)
+    model = _load_model()
     values = {
         "SOIL": soil.strip().replace("\u00a0", " "),
         "SEASON": season.strip().replace("\u00a0", " "),
