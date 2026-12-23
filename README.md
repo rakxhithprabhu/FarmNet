@@ -1,12 +1,12 @@
-# Smart Agriculture Platform
+# 🌾 Smart Agriculture Platform
 
 An **Integrated Machine Learning-Based Smart Agriculture Platform** that provides:
 
 | Module | Purpose | Technique |
 |---|---|---|
 | **Yield Prediction** | Forecast crop yield (tons/hectare) | RF, XGBoost, Linear Regression |
-| **Disease Detection** | Classify crop leaf diseases | CNN (ResNet-18 transfer learning) |
-| **Recommendation** | Rank suitable crops from farm and weather inputs | Random Forest pipeline |
+| **Disease Detection** | Classify crop leaf diseases (37 classes) | CNN (EfficientNetB0 transfer learning) |
+| **Recommendation** | Rank crops and suggest fertiliser / medicine | Random Forest and rule-based engine |
 
 > **No IoT / embedded hardware required.** Weather data is fetched via API.
 
@@ -15,12 +15,13 @@ An **Integrated Machine Learning-Based Smart Agriculture Platform** that provide
 ## Project Structure
 
 ```
-smart_agriculture/
+FarmNet/
 ├── config/
 │   └── settings.py              # Central configuration
 ├── data/
 │   ├── generate_dataset.py      # Synthetic dataset generator
-│   └── crop_yield.csv            # (generated)
+│   ├── crop_yield.csv            # (generated)
+│   └── crop_recommendation.csv   # Crop recommendation training data
 ├── models/                       # Persisted model artefacts
 ├── modules/
 │   ├── yield_prediction/
@@ -28,148 +29,151 @@ smart_agriculture/
 │   │   ├── train.py              # Model comparison & selection
 │   │   └── predict.py            # Inference helper
 │   ├── disease_detection/
-│   │   ├── preprocessing.py      # Image transforms & augmentation
-│   │   ├── train.py              # ResNet-18 fine-tuning
+│   │   ├── disease_info.py       # Disease descriptions & actions
+│   │   ├── preprocessing.py      # Image preprocessing & augmentation
+│   │   ├── train.py              # EfficientNetB0 fine-tuning
 │   │   └── predict.py            # Image classification inference
 │   └── recommendation/
-│       └── engine.py             # Rule-based recommendation logic
+│       ├── crop_predictor.py     # API crop ranking model (0-1 confidence)
+│       ├── train.py              # Full training, tuning & SHAP pipeline
+│       ├── predict.py            # Legacy pipeline inference helper
+│       ├── preprocessing.py      # Dataset validation & preprocessing
+│       ├── explainability.py     # SHAP explainability reports
+│       ├── model.py              # Model factory
+│       ├── utils.py              # Evaluation & robustness helpers
+│       └── engine.py             # Fertiliser / medicine rules
 ├── api/
 │   ├── main.py                   # FastAPI app entry-point
+│   ├── services/
+│   │   └── weather.py            # OpenWeather integration
 │   └── routers/
 │       ├── yield_router.py       # /api/yield endpoints
 │       ├── disease_router.py     # /api/disease endpoints
 │       └── recommendation_router.py  # /api/recommend endpoints
+├── ui/
+│   ├── app.py                    # Streamlit dashboard
+│   ├── api_client.py             # Backend API client
+│   ├── components.py             # Reusable UI result components
+│   └── styles.py                 # Theme CSS & icons
 ├── tests/
 │   ├── test_yield_prediction.py
 │   ├── test_disease_detection.py
 │   ├── test_recommendation.py
+│   ├── test_input_sources.py
+│   ├── test_weather.py
+│   ├── test_ui.py
 │   └── test_api.py
+├── .python-version               # Target Python version (3.12.11)
 └── requirements.txt
 ```
 
 ---
 
+## Quick Start (Windows)
 
-### 1. Create and Activate the Virtual Environment
+This starts the FastAPI backend and Streamlit UI using the saved models. Run the
+commands from the repository root (the folder containing `requirements.txt`) in
+PowerShell. The project targets Python 3.12.11 (see `.python-version`).
 
-PowerShell:
+### 1. Create the environment and install dependencies
 
 ```powershell
-cd FarmNet
+python --version
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
 
-If PowerShell blocks activation, run:
+Confirm `python --version` reports Python 3.12.x.
+
+If PowerShell blocks activation, allow it for this terminal and activate again:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 ```
-## Quick Start
 
-Run all commands from the repository root (`FarmNet`). On Windows, use the project
-virtual environment explicitly so the interpreter and installed packages match:
+### 2. Check the saved model files
+
+The prediction endpoints need these files under `models\`:
+
+- `yield_model.joblib`
+- `crop_recommendation.joblib`
+- `disease_model.keras` and `disease_classes.json`
+
+Training is not needed when these files are already present. Model files are
+ignored by Git, so a fresh checkout may need them restored or trained before
+predictions will work.
+
+The Crop Recommendation page also uses `data\crop_recommendation.csv` for its
+soil, season, and water-source choices and model training.
+
+### 3. Configure weather lookup (optional)
+
+Only location-based yield and crop recommendation requests need an OpenWeather
+API key. Create a local `.env` file in the repository root with:
+
+```text
+WEATHER_API_KEY=your-openweather-api-key
+```
+
+The backend loads this file automatically. Do not commit the key or put it in
+the Streamlit UI.
+
+### 4. Start the backend
+
+In the first PowerShell terminal, from the repository root with `.venv` active:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
+
+python -m uvicorn api.main:app --reload --port 8000
+
 ```
 
-If PowerShell activation is unavailable, prefix commands with `.\.venv\Scripts\python.exe`.
+Leave this terminal running. Open **http://127.0.0.1:8000/** to check the health
+response, or **http://127.0.0.1:8000/docs** to try the API.
 
-### 2. Install Dependencies
+### 5. Start the UI
 
-```bash
-python -m pip install -r requirements.txt
+Open a second PowerShell terminal with its working directory set to the
+repository root, then activate the same environment:
+
+```powershell
+
+streamlit run ui/app.py
+
 ```
 
-### 3. Generate Synthetic Dataset (for development)
+Open **http://localhost:8501**. The UI connects to the backend at
+`http://127.0.0.1:8000` by default; keep both terminals running.
 
-```bash
-python -m data.generate_dataset
+In the sidebar, select **Disease Detection**, **Crop Recommendation**, or **Crop
+Yield Prediction**. Provide the requested inputs, including a leaf image for
+disease detection. For location-based yield or crop recommendations, configure
+the weather API key in step 3.
+
+### Optional: train or retrain models
+
+Training is separate from starting the app and requires the appropriate training
+data. The disease model requires the [PlantVillage dataset](https://github.com/spMohanty/PlantVillage-Dataset):
+
+```powershell
+python -m modules.disease_detection.train data/color
 ```
 
-### 4. Train the Yield Prediction Model
+Yield and crop recommendation training use `data\crop_yield.csv` and
+`data\crop_recommendation.csv`, respectively. Train the crop model before using
+the Crop Recommendation page if `models\crop_recommendation.joblib` is absent:
 
-```bash
+```powershell
 python -m modules.yield_prediction.train
+python -m modules.recommendation.train
 ```
 
-### 5. Train the Disease Detection Model
-
-Requires the [PlantVillage dataset](https://github.com/spMohanty/PlantVillage-Dataset):
-
-```bash
-python -m modules.disease_detection.train /path/to/plantvillage
-```
-
-### 6. Configure Weather Retrieval
-
-Recommendation and yield prediction retrieve weather data on the backend. Set the
-OpenWeather API key before starting the backend:
-
-PowerShell:
+### Run tests
 
 ```powershell
-$env:WEATHER_API_KEY = "your-openweather-api-key"
-```
-
-Command Prompt:
-
-```cmd
-set WEATHER_API_KEY=your-openweather-api-key
-```
-
-Do not put the API key in Streamlit code or commit it to the repository.
-
-### 7. Start the API Server
-
-```bash
-uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-Then visit **http://localhost:8000/docs** for the interactive Swagger UI.
-
-Keep this terminal running.
-
-### 8. Start the Streamlit UI
-
-Open a second terminal, navigate to the repository root, and activate the same
-virtual environment:
-
-PowerShell:
-
-```powershell
-cd S:\Project26\Model0.1\App5\FarmNet
-.\.venv\Scripts\Activate.ps1
-streamlit run ui/app.py
-```
-
-If the environment is already activated, run only:
-
-```powershell
-streamlit run ui/app.py
-```
-
-Streamlit opens the UI at **http://localhost:8501**. The UI uses
-`http://127.0.0.1:8000` for the backend by default. To use another backend URL:
-
-```powershell
-$env:FARMNET_API_URL = "http://127.0.0.1:8000"
-streamlit run ui/app.py
-```
-
-In the UI:
-
-1. Choose **Disease Detection**, **Crop Recommendation**, or **Crop Yield Prediction** from the sidebar.
-2. Enter the farmer inputs shown by the selected page.
-3. Enter the farm location for recommendation or yield prediction so the backend can retrieve weather.
-4. Upload a crop leaf image for disease detection.
-5. Submit the form and view the prediction result.
-
-### 9. Run Tests
-
-```bash
 python -m pytest -q
 ```
 
@@ -191,34 +195,6 @@ python -m pytest -q
 
 ## Model Design Decisions
 
-## Input Architecture
-
-The UI sends farmer values and a farm location to the backend. The backend retrieves
-weather, validates both sources, merges them, and calls the existing model.
-
-### Crop Recommendation
-
-| Feature | Source | Validation |
-|---|---|---|
-| `N`, `P`, `K` | Farmer | Non-negative numeric |
-| `pH` | Farmer | 0 to 14 |
-| `season`, `soil_moisture` | Farmer | Non-empty season; moisture 0 to 100 |
-| `temperature`, `humidity`, `rainfall` | Weather API | Validated numeric weather response |
-
-### Yield Prediction
-
-| Feature | Source | Validation |
-|---|---|---|
-| `soil_type`, `crop_type`, `season` | Farmer | Non-empty text |
-| `area_hectares` | Farmer | Greater than 0 |
-| `temperature_c`, `humidity_pct`, `rainfall_mm` | Weather API | Validated numeric weather response |
-
-### Disease Detection
-
-| Input | Source | Validation |
-|---|---|---|
-| Crop leaf image | User upload | JPEG, PNG, WEBP, or GIF |
-
 ### Yield Prediction
 - **Random Forest** – robust to outliers, handles non-linear relationships, and provides feature importance.
 - **XGBoost** – gradient boosting often achieves the lowest error on tabular data.
@@ -226,12 +202,15 @@ weather, validates both sources, merges them, and calls the existing model.
 - The best model is selected automatically based on test RMSE.
 
 ### Disease Detection
-- **ResNet-18 with transfer learning** – pre-trained on ImageNet, only the final FC layer is fine-tuned. This keeps training fast and accurate even with limited data.
-- Data augmentation (flips, rotations, colour jitter) helps prevent over-fitting.
+- **EfficientNetB0 with transfer learning** – pre-trained on ImageNet and fine-tuned across 37 PlantVillage crop/disease classes (saved with `models/disease_classes.json` and `models/disease_metadata.json`).
+- Data augmentation and class-balanced training help prevent over-fitting.
+- Includes rich disease descriptions, health status, suggested actions, and top predictions.
 
 ### Recommendation Engine
-- The crop recommendation endpoint uses the persisted Random Forest pipeline.
-- The separate `/api/recommend/` endpoint remains a transparent rule-based fertiliser and medicine recommender.
+- A trained **Random Forest** ranks crops from soil, nutrients, and weather data.
+- A **transparent, rule-based** system maps disease classes to medicines and yield levels to fertiliser suggestions.
+- Weather adjustments (temperature, humidity) modify recommendations in real time.
+- Easy for domain experts to audit and extend without retraining.
 
 ---
 

@@ -27,5 +27,5 @@ The UI uses `http://127.0.0.1:8000` by default. Set `FARMNET_API_URL` to use ano
 Pages:
 
 - Disease Detection: upload a JPEG, PNG, WEBP, or GIF crop leaf image.
-- Crop Recommendation: enter nutrients, pH, season, and soil moisture; weather is retrieved by location.
+- Crop Recommendation: enter soil, season, water source, nutrients (N, P, K), and pH; weather is retrieved by location.
 - Crop Yield Prediction: enter soil, crop, season, and area; weather is retrieved by location.

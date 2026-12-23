@@ -11,9 +11,10 @@ POST /api/yield/train
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
-from api.services.weather import WeatherServiceError, get_weather
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from api.services.weather import WeatherServiceError, get_weather
 
 router = APIRouter()
 
@@ -45,27 +46,41 @@ class YieldOutput(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.post("/predict", response_model=YieldOutput)
-async def predict_yield(data: YieldInput):
-    """Predict crop yield from the provided features."""
+def predict_yield(data: YieldInput):
+    """Predict crop yield, retrieving weather when the request includes a location."""
     try:
         from modules.yield_prediction.predict import predict
+
         values = data.model_dump()
+        location = values.pop("location")
         weather = {
             "temperature": values.pop("temperature_c"),
             "humidity": values.pop("humidity_pct"),
             "rainfall": values.pop("rainfall_mm"),
         }
         if any(value is None for value in weather.values()):
-            weather = get_weather(values.pop("location") or "")
-        else:
-            values.pop("location", None)
+            if not location or not location.strip():
+                raise HTTPException(
+                    status_code=422,
+                    detail="Provide a farm location or all three weather values.",
+                )
+            fetched_weather = get_weather(location)
+            for key, value in fetched_weather.items():
+                if weather[key] is None:
+                    weather[key] = value
+
         values.update({
             "temperature_c": weather["temperature"],
             "humidity_pct": weather["humidity"],
             "rainfall_mm": weather["rainfall"],
         })
         result = predict(values)
-        return YieldOutput(predicted_yield=round(result, 4), weather=weather)
+        return YieldOutput(
+            predicted_yield=round(result, 4),
+            weather=weather,
+        )
+    except HTTPException:
+        raise
     except FileNotFoundError:
         raise HTTPException(
             status_code=503,

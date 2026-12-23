@@ -177,6 +177,7 @@ def test_invalid_prediction_input():
 
 
 def test_crop_recommendation_api(tmp_path, monkeypatch):
+    from modules.recommendation import crop_predictor
     from modules.recommendation import predict as prediction_module
     from modules.recommendation import train as training_module
 
@@ -188,6 +189,7 @@ def test_crop_recommendation_api(tmp_path, monkeypatch):
     monkeypatch.setattr(training_module, "RECOMMENDATION_METADATA_PATH", metadata_path)
     monkeypatch.setattr(prediction_module, "RECOMMENDATION_MODEL_PATH", model_path)
     monkeypatch.setattr(prediction_module, "RECOMMENDATION_METADATA_PATH", metadata_path)
+    monkeypatch.setattr(crop_predictor, "RECOMMENDATION_MODEL_PATH", model_path)
     training_module.train(dataset_path)
 
     from api.main import app
@@ -197,7 +199,10 @@ def test_crop_recommendation_api(tmp_path, monkeypatch):
         "temperature": 25, "humidity": 75,
     })
     assert response.status_code == 200
-    assert len(response.json()["recommendations"]) == 3
+    body = response.json()
+    assert body["crop"] in {"Maize", "Rice", "Wheat"}
+    assert len(body["recommendations"]) == 3
+    assert all(0 <= item["confidence"] <= 1 for item in body["recommendations"])
 
 
 def test_tuned_pipeline_and_robustness(tmp_path, monkeypatch):

@@ -14,7 +14,7 @@ def test_recommendation_merges_retrieved_weather(monkeypatch):
 
     def fake_recommend_crop(**values):
         captured.update(values)
-        return {"recommendations": [{"crop": "rice", "confidence": 0.9}]}
+        return {"crop": "rice", "recommendations": [{"crop": "rice", "confidence": 0.9}]}
 
     monkeypatch.setattr("api.routers.recommendation_router.recommend_crop", fake_recommend_crop)
 
