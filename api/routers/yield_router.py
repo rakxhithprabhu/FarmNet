@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from api.services.weather import WeatherServiceError, get_weather
+from api.services.training import train_yield
 
 router = APIRouter()
 
@@ -96,8 +97,6 @@ def predict_yield(data: YieldInput):
 async def train_yield_model():
     """Train (or retrain) the yield prediction model and return metrics."""
     try:
-        from modules.yield_prediction.train import train_and_select
-        summary = train_and_select()
-        return summary
+        return train_yield()
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))

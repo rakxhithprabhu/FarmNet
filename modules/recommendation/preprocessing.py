@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
@@ -11,39 +9,21 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.preprocessing import StandardScaler
 
-from config.settings import RECOMMENDATION_DATASET_PATH
-
-NUMERICAL_FEATURES = ["SOIL_PH", "TEMP", "RELATIVE_HUMIDITY", "N", "P", "K"]
-CATEGORICAL_FEATURES = ["SOIL", "SEASON", "WATER_SOURCE"]
-FEATURES = CATEGORICAL_FEATURES + NUMERICAL_FEATURES
-TARGET = "CROPS"
+from modules.recommendation.data_loader import (
+    CATEGORICAL_FEATURES,
+    FEATURES,
+    NUMERICAL_FEATURES,
+    TARGET,
+    load_recommendation_dataset,
+)
 
 # Compatibility aliases for callers that imported the previous names.
 FEATURE_COLUMNS = FEATURES
 TARGET_COLUMN = TARGET
 
 
-def load_and_validate_dataset(
-    dataset_path: str | Path = RECOMMENDATION_DATASET_PATH,
-) -> pd.DataFrame:
-    path = Path(dataset_path)
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"Crop recommendation dataset not found: {path}. "
-            "Provide a real tabular dataset at the configured path."
-        )
-    frame = pd.read_csv(path)
-    frame.columns = frame.columns.str.strip()
-    missing = [column for column in FEATURES + [TARGET] if column not in frame.columns]
-    if missing:
-        raise ValueError(
-            f"Crop recommendation dataset is missing required columns: {', '.join(missing)}"
-        )
-    if frame.empty:
-        raise ValueError(f"Crop recommendation dataset is empty: {path}")
-    if frame[TARGET].isna().any():
-        raise ValueError(f"Crop recommendation target column '{TARGET}' cannot contain missing values")
-    return frame[FEATURES + [TARGET]].copy()
+# Compatibility alias for existing callers.
+load_and_validate_dataset = load_recommendation_dataset
 
 
 def split_features_target(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:

@@ -17,6 +17,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from config.settings import DISEASE_DATASET_DIR
+from api.services.training import clear_disease_model_cache, train_disease
 
 router = APIRouter()
 
@@ -124,11 +125,8 @@ async def train_disease_model(dataset_root: str = str(DISEASE_DATASET_DIR)):
         Server-side path to PlantVillage dataset root.
     """
     try:
-        from modules.disease_detection.predict import clear_model_cache
-        from modules.disease_detection.train import train
-
-        summary = train(dataset_root)
-        clear_model_cache()
+        summary = train_disease(dataset_root)
+        clear_disease_model_cache()
         return {
             k: v
             for k, v in summary.items()

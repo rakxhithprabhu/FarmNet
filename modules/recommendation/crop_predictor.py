@@ -104,7 +104,7 @@ def _load_model() -> Pipeline:
 
     raise FileNotFoundError(
         f"Crop recommendation model not found: {RECOMMENDATION_MODEL_PATH}. "
-        "Train it with `python -m modules.recommendation.train`."
+        "Train it with `python -m training.train_recommendation`."
     )
 
 

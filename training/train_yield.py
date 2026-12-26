@@ -1,5 +1,5 @@
 """
-Training script for the Crop Yield Prediction module.
+Offline training script for the Crop Yield Prediction module.
 
 Compares Random Forest, XGBoost, and Linear Regression.
 Selects the best model based on cross-validated RMSE and persists it.

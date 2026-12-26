@@ -12,8 +12,14 @@ and extend them without retraining a model.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import json
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+
+_RULES: dict[str, Any] = json.loads(
+    Path(__file__).with_name("rules_kb.json").read_text(encoding="utf-8")
+)
 
 # ---------------------------------------------------------------------------
 # Data classes
@@ -31,44 +37,13 @@ class Recommendation:
 # ---------------------------------------------------------------------------
 # Disease → medicine mapping
 # ---------------------------------------------------------------------------
-DISEASE_MEDICINE_MAP: dict[str, str] = {
-    # Tomato diseases
-    "Tomato___Late_blight": "Mancozeb 75% WP or Metalaxyl + Mancozeb",
-    "Tomato___Early_blight": "Chlorothalonil or Copper Oxychloride",
-    "Tomato___Bacterial_spot": "Copper hydroxide spray",
-    "Tomato___Leaf_Mold": "Chlorothalonil fungicide",
-    "Tomato___Septoria_leaf_spot": "Mancozeb or Chlorothalonil",
-    "Tomato___Spider_mites Two-spotted_spider_mite": "Abamectin or Spiromesifen",
-    "Tomato___Target_Spot": "Azoxystrobin fungicide",
-    "Tomato___Tomato_Yellow_Leaf_Curl_Virus": "Imidacloprid (vector control)",
-    "Tomato___Tomato_mosaic_virus": "No chemical cure; remove infected plants",
-    "Tomato___healthy": "No treatment needed",
-    # Potato diseases
-    "Potato___Early_blight": "Mancozeb or Chlorothalonil",
-    "Potato___Late_blight": "Metalaxyl + Mancozeb",
-    "Potato___healthy": "No treatment needed",
-    # Apple diseases
-    "Apple___Apple_scab": "Captan or Myclobutanil",
-    "Apple___Black_rot": "Captan + Thiophanate-methyl",
-    "Apple___Cedar_apple_rust": "Myclobutanil fungicide",
-    "Apple___healthy": "No treatment needed",
-    # Corn diseases
-    "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": "Azoxystrobin + Propiconazole",
-    "Corn_(maize)___Common_rust_": "Mancozeb or Propiconazole",
-    "Corn_(maize)___Northern_Leaf_Blight": "Azoxystrobin fungicide",
-    "Corn_(maize)___healthy": "No treatment needed",
-    # Grape diseases
-    "Grape___Black_rot": "Mancozeb or Myclobutanil",
-    "Grape___Esca_(Black_Measles)": "Sodium arsenite (where permitted)",
-    "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": "Copper-based fungicide",
-    "Grape___healthy": "No treatment needed",
-}
+DISEASE_MEDICINE_MAP: dict[str, str] = _RULES["disease_treatments"]
 
 # ---------------------------------------------------------------------------
 # Yield-level thresholds (tons / hectare)
 # ---------------------------------------------------------------------------
-LOW_YIELD_THRESHOLD = 2.0
-HIGH_YIELD_THRESHOLD = 5.0
+LOW_YIELD_THRESHOLD = _RULES["yield_thresholds"]["low"]
+HIGH_YIELD_THRESHOLD = _RULES["yield_thresholds"]["high"]
 
 
 def recommend_crop(
@@ -119,20 +94,15 @@ def _recommend_fertilizer(
     soil_type: str | None = None,
 ) -> str:
     """Simple rule-based fertiliser recommendation."""
-    if yield_level == "low":
-        base = "NPK 20-20-20 (balanced) + organic compost"
-    elif yield_level == "medium":
-        base = "Urea (46-0-0) for nitrogen boost"
-    else:
-        base = "Maintenance dose: DAP 18-46-0"
+    base = _RULES["fertilizer_by_yield"][yield_level]
 
     # Weather adjustments
     if temperature is not None and temperature > 35:
-        base += " | Add potassium sulphate for heat stress"
+        base += _RULES["adjustments"]["temperature_above_35"]
     if humidity is not None and humidity > 80:
-        base += " | Reduce nitrogen to avoid fungal growth"
+        base += _RULES["adjustments"]["humidity_above_80"]
     if soil_type and soil_type.lower() in ("sandy", "loamy sand"):
-        base += " | Increase organic matter"
+        base += _RULES["adjustments"]["sandy_soil"]
 
     return base
 

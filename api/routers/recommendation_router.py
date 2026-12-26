@@ -9,15 +9,29 @@ POST /api/recommend/
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from api.services.weather import WeatherServiceError, get_weather
-from modules.recommendation.crop_predictor import recommend_crop
+from modules.recommendation.predict import recommend_crop as _predict_crop
 from modules.recommendation.engine import recommend, Recommendation
 
 router = APIRouter()
+
+
+def recommend_crop(**values: Any) -> dict[str, Any]:
+    """Use saved recommendation artifacts while preserving API confidence units."""
+    result = _predict_crop(**values)
+    return {
+        **result,
+        "recommendations": [
+            {**item, "confidence": round(float(item["confidence"]) / 100, 4)}
+            for item in result["recommendations"]
+        ],
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -69,7 +69,7 @@ def test_image_preprocessing_shape_and_rgb(tmp_path):
 
 
 def test_model_output_shape():
-    from modules.disease_detection.train import _build_model
+    from training.train_disease import _build_model
 
     model = _build_model(num_classes=3, weights=None)
     output = model(tf.zeros((1, 224, 224, 3)), training=False)
@@ -79,7 +79,7 @@ def test_model_output_shape():
 
 def test_saved_model_loading_and_prediction(tmp_path, monkeypatch):
     from modules.disease_detection import predict as prediction_module
-    from modules.disease_detection.train import _build_model
+    from training.train_disease import _build_model
 
     prediction_module.clear_model_cache()
     model_path = tmp_path / "disease_model.keras"

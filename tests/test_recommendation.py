@@ -22,11 +22,13 @@ from modules.recommendation.engine import (
 )
 from modules.recommendation.model import create_recommendation_model
 from modules.recommendation.predict import recommend_crop
+from modules.recommendation.data_loader import load_recommendation_dataset
 from modules.recommendation.preprocessing import (
     build_feature_frame,
     create_preprocessor,
     load_and_validate_dataset,
 )
+from training import train_recommendation as training_module
 
 
 class TestClassifyYield:
@@ -124,6 +126,15 @@ def test_dataset_validation_and_missing_value_preprocessing(tmp_path):
     }).shape == (1, 9)
 
 
+def test_recommendation_loader_reads_local_dataset():
+    frame = load_recommendation_dataset()
+    assert not frame.empty
+    assert frame.columns.tolist() == [
+        "SOIL", "SEASON", "WATER_SOURCE", "SOIL_PH", "TEMP",
+        "RELATIVE_HUMIDITY", "N", "P", "K", "CROPS",
+    ]
+
+
 def test_missing_required_dataset_column(tmp_path):
     path = tmp_path / "invalid.csv"
     _recommendation_frame().drop(columns="CROPS").to_csv(path, index=False)
@@ -139,8 +150,6 @@ def test_model_creation_and_training():
 
 def test_training_prediction_top_k_and_saved_loading(tmp_path, monkeypatch):
     from modules.recommendation import predict as prediction_module
-    from modules.recommendation import train as training_module
-
     dataset_path = tmp_path / "recommendation.csv"
     _recommendation_frame().to_csv(dataset_path, index=False)
     model_path = tmp_path / "crop_recommendation.joblib"
@@ -179,8 +188,6 @@ def test_invalid_prediction_input():
 def test_crop_recommendation_api(tmp_path, monkeypatch):
     from modules.recommendation import crop_predictor
     from modules.recommendation import predict as prediction_module
-    from modules.recommendation import train as training_module
-
     dataset_path = tmp_path / "recommendation.csv"
     _recommendation_frame().to_csv(dataset_path, index=False)
     model_path = tmp_path / "crop_recommendation.joblib"
@@ -206,7 +213,6 @@ def test_crop_recommendation_api(tmp_path, monkeypatch):
 
 
 def test_tuned_pipeline_and_robustness(tmp_path, monkeypatch):
-    from modules.recommendation import train as training_module
     from modules.recommendation.utils import robustness_stability
 
     dataset_path = tmp_path / "recommendation.csv"
@@ -232,7 +238,6 @@ def test_tuned_pipeline_and_robustness(tmp_path, monkeypatch):
 
 
 def test_shap_explanation_and_reports(tmp_path, monkeypatch):
-    from modules.recommendation import train as training_module
     from modules.recommendation.explainability import explain_prediction, generate_shap_reports
 
     dataset_path = tmp_path / "recommendation.csv"

@@ -1,9 +1,4 @@
-"""
-Generate a synthetic crop-yield dataset for development and testing.
-
-Run directly:
-    python -m data.generate_dataset
-"""
+"""Generate a synthetic crop-yield dataset for isolated tests and experiments."""
 
 from __future__ import annotations
 

@@ -27,10 +27,10 @@ from config.settings import (
     RECOMMENDATION_TEST_SIZE,
 )
 from modules.recommendation.model import create_recommendation_model, create_recommendation_search
+from modules.recommendation.data_loader import load_recommendation_dataset
 from modules.recommendation.preprocessing import (
     TARGET,
     create_preprocessor,
-    load_and_validate_dataset,
     split_features_target,
 )
 from modules.recommendation.utils import (
@@ -71,7 +71,7 @@ def train(
     report_dir: str | Path = "reports/recommendation",
 ) -> dict:
     """Train, evaluate, and persist the crop recommendation artifacts."""
-    frame = load_and_validate_dataset(dataset_path)
+    frame = load_recommendation_dataset(dataset_path)
     features, target = split_features_target(frame)
     stratify = target if target.value_counts().min() >= 2 else None
     x_train, x_test, y_train, y_test = train_test_split(

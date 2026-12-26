@@ -69,7 +69,7 @@ class TestPreprocessing:
 
 class TestTraining:
     def test_train_and_select(self, tmp_path):
-        from modules.yield_prediction.train import train_and_select
+        from training.train_yield import train_and_select
         csv_path = _make_csv(str(tmp_path))
         # Avoid writing to the real model dir
         summary = train_and_select(csv_path=csv_path, save=False)
@@ -88,7 +88,7 @@ class TestPrediction:
     def test_predict_returns_float(self, tmp_path):
         """Train, save, then predict."""
         import joblib
-        from modules.yield_prediction.train import train_and_select
+        from training.train_yield import train_and_select
         from modules.yield_prediction.predict import predict
         from config import settings
 

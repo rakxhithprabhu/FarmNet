@@ -19,29 +19,31 @@ FarmNet/
 ├── config/
 │   └── settings.py              # Central configuration
 ├── data/
-│   ├── generate_dataset.py      # Synthetic dataset generator
-│   ├── crop_yield.csv            # (generated)
+│   ├── crop_yield.csv            # Yield training data
 │   └── crop_recommendation.csv   # Crop recommendation training data
 ├── models/                       # Persisted model artefacts
 ├── modules/
 │   ├── yield_prediction/
 │   │   ├── preprocessing.py      # Data cleaning & feature encoding
-│   │   ├── train.py              # Model comparison & selection
 │   │   └── predict.py            # Inference helper
 │   ├── disease_detection/
 │   │   ├── disease_info.py       # Disease descriptions & actions
 │   │   ├── preprocessing.py      # Image preprocessing & augmentation
-│   │   ├── train.py              # EfficientNetB0 fine-tuning
 │   │   └── predict.py            # Image classification inference
 │   └── recommendation/
-│       ├── crop_predictor.py     # API crop ranking model (0-1 confidence)
-│       ├── train.py              # Full training, tuning & SHAP pipeline
-│       ├── predict.py            # Legacy pipeline inference helper
-│       ├── preprocessing.py      # Dataset validation & preprocessing
+│       ├── crop_predictor.py     # Streamlit crop ranking compatibility helper
+│       ├── data_loader.py        # Local recommendation CSV loading
+│       ├── predict.py            # Saved-artifact inference helper
+│       ├── preprocessing.py      # Feature preparation
 │       ├── explainability.py     # SHAP explainability reports
 │       ├── model.py              # Model factory
 │       ├── utils.py              # Evaluation & robustness helpers
+│       ├── rules_kb.json         # Structured treatment and fertilizer rules
 │       └── engine.py             # Fertiliser / medicine rules
+├── training/
+│   ├── train_disease.py          # Disease model training
+│   ├── train_yield.py            # Yield model comparison & selection
+│   └── train_recommendation.py   # Recommendation training, tuning & reports
 ├── api/
 │   ├── main.py                   # FastAPI app entry-point
 │   ├── services/
@@ -56,6 +58,7 @@ FarmNet/
 │   ├── components.py             # Reusable UI result components
 │   └── styles.py                 # Theme CSS & icons
 ├── tests/
+│   ├── mock_data.py
 │   ├── test_yield_prediction.py
 │   ├── test_disease_detection.py
 │   ├── test_recommendation.py
@@ -159,7 +162,7 @@ Training is separate from starting the app and requires the appropriate training
 data. The disease model requires the [PlantVillage dataset](https://github.com/spMohanty/PlantVillage-Dataset):
 
 ```powershell
-python -m modules.disease_detection.train data/color
+python -m training.train_disease data/color
 ```
 
 Yield and crop recommendation training use `data\crop_yield.csv` and
@@ -167,8 +170,8 @@ Yield and crop recommendation training use `data\crop_yield.csv` and
 the Crop Recommendation page if `models\crop_recommendation.joblib` is absent:
 
 ```powershell
-python -m modules.yield_prediction.train
-python -m modules.recommendation.train
+python -m training.train_yield
+python -m training.train_recommendation
 ```
 
 ### Run tests

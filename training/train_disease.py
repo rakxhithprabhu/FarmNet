@@ -421,7 +421,7 @@ if __name__ == "__main__":
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if len(sys.argv) > 2:
-        raise SystemExit("Usage: python -m modules.disease_detection.train [dataset_root]")
+        raise SystemExit("Usage: python -m training.train_disease [dataset_root]")
     dataset_root = sys.argv[1] if len(sys.argv) == 2 else DISEASE_DATASET_DIR
     result = train(dataset_root)
     printable = {
